@@ -1,0 +1,21 @@
+{
+  "name": "jpdcl-smart-meter-dashboard",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js dashboard and local proxy for visualizing JPDCL smart meter daily usage, power factor, and progressive slab costs.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "jpdcl",
+    "smart-meter",
+    "electricity",
+    "dashboard",
+    "nodejs"
+  ],
+  "license": "MIT"
+}

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Meter Usage &amp; Cost Dashboard | JPDCL</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="/tariff.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div>
+        <h1>Smart Meter Usage &amp; Cost</h1>
+        <p class="subtitle">Daily electricity consumption and estimated bill clarity from JPDCL readings</p>
+      </div>
+      <dl class="meter-meta" id="meter-meta" aria-label="Meter details">
+        <div>
+          <dt>Consumer ID</dt>
+          <dd id="meta-consumer">—</dd>
+        </div>
+        <div>
+          <dt>Meter S/No</dt>
+          <dd id="meta-meter">—</dd>
+        </div>
+        <div>
+          <dt>Latest Reading</dt>
+          <dd id="meta-reading">—</dd>
+        </div>
+      </dl>
+    </div>
+  </header>
+
+  <main id="main-content" class="container" tabindex="-1">
+    <section aria-label="Controls and tariff settings" class="card controls-card">
+      <form id="controls-form" class="controls-grid">
+        <div class="field field-consumer">
+          <label for="consumer-code">Consumer Code</label>
+          <div class="input-row">
+            <input id="consumer-code" name="consumercode" type="text" placeholder="Enter JPDCL consumer code" pattern="[A-Za-z0-9_-]{4,32}" required>
+            <button type="submit" id="load-btn" class="btn-primary">Load</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="range-preset">Date Range</label>
+          <select id="range-preset" name="range">
+            <option value="30" selected>Last 30 Days</option>
+            <option value="90">Last 90 Days</option>
+            <option value="this-month">This Month</option>
+            <option value="last-month">Last Month</option>
+            <option value="all">All Time</option>
+            <option value="custom">Custom Range</option>
+          </select>
+        </div>
+
+        <div class="field field-dates" id="custom-dates" hidden>
+          <label for="date-from">From / To</label>
+          <div class="input-row">
+            <input id="date-from" type="date" aria-label="Start date">
+            <input id="date-to" type="date" aria-label="End date">
+          </div>
+        </div>
+
+        <div class="field field-compact">
+          <label for="granularity">View</label>
+          <select id="granularity" name="granularity">
+            <option value="daily" selected>Daily</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="cycle-mode">Billing Cycle</label>
+          <select id="cycle-mode" name="cycleMode">
+            <option value="jpdcl" selected>JPDCL Bill Cycle</option>
+            <option value="calendar">Calendar Month</option>
+          </select>
+        </div>
+
+        <div class="field field-tariff">
+          <label for="tariff-mode">Tariff Model</label>
+          <select id="tariff-mode" name="tariffMode">
+            <option value="jpdcl-prepaid" selected>JPDCL Prepaid (-2%)</option>
+            <option value="jpdcl-postpaid">JPDCL Postpaid</option>
+            <option value="flat">Custom Flat Rate</option>
+          </select>
+        </div>
+
+        <div class="field field-compact" id="flat-rate-field" hidden>
+          <label for="flat-rate">Rate (&#8377;/kWh)</label>
+          <input id="flat-rate" type="number" min="0" step="0.05" value="4.20">
+        </div>
+
+        <div class="field field-compact" id="load-kw-field">
+          <label for="sanctioned-kw">Load (kW @ &#8377;10/mo)</label>
+          <input id="sanctioned-kw" type="number" min="0" step="0.5" value="2">
+        </div>
+
+        <div class="field field-compact">
+          <label for="duty-pct">Electricity Duty (%)</label>
+          <input id="duty-pct" type="number" min="0" max="50" step="1" value="0">
+        </div>
+      </form>
+
+      <div id="status-banner" class="status-banner" role="status" aria-live="polite">
+        Loading meter readings...
+      </div>
+    </section>
+
+    <section aria-label="Key usage and cost summary" class="kpi-grid">
+      <article class="card kpi-card">
+        <h2>Selected Usage</h2>
+        <p class="kpi-value" id="kpi-total-kwh">—</p>
+        <p class="kpi-sub" id="kpi-avg-kwh">—</p>
+      </article>
+      <article class="card kpi-card">
+        <h2>Estimated Cost</h2>
+        <p class="kpi-value" id="kpi-total-cost">—</p>
+        <p class="kpi-sub" id="kpi-avg-cost">—</p>
+      </article>
+      <article class="card kpi-card">
+        <h2>Peak Period</h2>
+        <p class="kpi-value" id="kpi-peak-val">—</p>
+        <p class="kpi-sub" id="kpi-peak-date">—</p>
+      </article>
+      <article class="card kpi-card">
+        <h2>Current Month Pace</h2>
+        <p class="kpi-value" id="kpi-month-cost">—</p>
+        <p class="kpi-sub" id="kpi-month-slab">—</p>
+      </article>
+    </section>
+
+    <section aria-label="Electricity usage and cost chart" class="card chart-card">
+      <div class="chart-header">
+        <div>
+          <h2 id="chart-title">Daily Usage &amp; Estimated Cost</h2>
+          <p class="chart-subtitle" id="chart-subtitle">Bars show kWh consumed; line shows daily estimated cost in &#8377;</p>
+        </div>
+        <div class="legend-note" aria-label="Chart legend notes">
+          <span class="badge badge-exact">Exact daily reading</span>
+          <span class="badge badge-est">Gap-averaged estimate</span>
+        </div>
+      </div>
+      <figure class="chart-figure">
+        <div class="chart-canvas-wrap">
+          <canvas id="usage-chart" aria-describedby="chart-caption"></canvas>
+        </div>
+        <figcaption id="chart-caption" class="visually-hidden">
+          Bar and line chart showing daily or monthly electricity consumption in kilowatt-hours and estimated cost in Indian Rupees. Exact values are listed in the breakdown table below.
+        </figcaption>
+      </figure>
+    </section>
+
+    <section aria-label="Tariff slab and power factor insights" class="insights-grid">
+      <article class="card insight-card">
+        <div class="insight-head">
+          <h2>Current Month Slab Breakdown</h2>
+          <span class="slab-pill" id="slab-threshold-pill">—</span>
+        </div>
+        <p class="insight-sub" id="slab-month-summary">—</p>
+        <div class="slab-bar" aria-hidden="true">
+          <div class="slab-seg slab-1" id="slab-seg-1"></div>
+          <div class="slab-seg slab-2" id="slab-seg-2"></div>
+          <div class="slab-seg slab-3" id="slab-seg-3"></div>
+        </div>
+        <dl class="slab-tiers">
+          <div>
+            <dt><span class="dot dot-1" aria-hidden="true"></span><span id="slab-1-label">Slab 1 (0–200 u @ &#8377;2.45)</span></dt>
+            <dd id="slab-1-val">—</dd>
+          </div>
+          <div>
+            <dt><span class="dot dot-2" aria-hidden="true"></span><span id="slab-2-label">Slab 2 (201–400 u @ &#8377;4.20)</span></dt>
+            <dd id="slab-2-val">—</dd>
+          </div>
+          <div>
+            <dt><span class="dot dot-3" aria-hidden="true"></span><span id="slab-3-label">Slab 3 (&gt;400 u @ &#8377;4.60)</span></dt>
+            <dd id="slab-3-val">—</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="card insight-card">
+        <div class="insight-head">
+          <h2>Power Factor &amp; kVAH Impact</h2>
+          <span class="slab-pill" id="pf-pill">—</span>
+        </div>
+        <p class="insight-sub" id="pf-summary">—</p>
+        <dl class="slab-tiers">
+          <div>
+            <dt>Active Energy (kWh)</dt>
+            <dd id="pf-kwh-val">—</dd>
+          </div>
+          <div>
+            <dt>Apparent Energy (kVAH)</dt>
+            <dd id="pf-kvah-val">—</dd>
+          </div>
+          <div>
+            <dt>If Billed on kVAH</dt>
+            <dd id="pf-bill-diff">—</dd>
+          </div>
+        </dl>
+      </article>
+    </section>
+
+    <section aria-label="Pattern analysis charts" class="card chart-card">
+      <div class="chart-header">
+        <div>
+          <h2 id="insights-chart-title">Year-over-Year Monthly Usage</h2>
+          <p class="chart-subtitle" id="insights-chart-subtitle">Compare the same calendar month across available years</p>
+        </div>
+        <div class="seg-group" role="group" aria-label="Pattern chart view">
+          <button type="button" class="seg-btn" data-insight-view="yoy" aria-pressed="true">Year-over-Year</button>
+          <button type="button" class="seg-btn" data-insight-view="dow" aria-pressed="false">Day of Week</button>
+          <button type="button" class="seg-btn" data-insight-view="pf" aria-pressed="false">Power Factor</button>
+        </div>
+      </div>
+      <figure class="chart-figure">
+        <div class="chart-canvas-wrap chart-canvas-sm">
+          <canvas id="insights-chart" aria-describedby="insights-chart-caption"></canvas>
+        </div>
+        <figcaption id="insights-chart-caption" class="visually-hidden">
+          Secondary pattern chart comparing year-over-year monthly usage, day-of-week averages, or power factor trends.
+        </figcaption>
+      </figure>
+    </section>
+
+    <section aria-label="Usage and cost breakdown table" class="card table-card">
+      <div class="table-header">
+        <h2 id="table-heading">Breakdown</h2>
+        <p class="table-note" id="tariff-note">
+          JPDCL Domestic Slabs: 0–200 u @ &#8377;2.45, 201–400 u @ &#8377;4.20, &gt;400 u @ &#8377;4.60 + fixed &amp; duty.
+        </p>
+      </div>
+      <div tabindex="0" role="region" aria-labelledby="table-caption" class="table-wrapper">
+        <table>
+          <caption id="table-caption" class="visually-hidden">Electricity usage and estimated cost breakdown</caption>
+          <thead>
+            <tr>
+              <th scope="col" id="col-period">Date</th>
+              <th scope="col">Usage (kWh)</th>
+              <th scope="col">Energy Charge (&#8377;)</th>
+              <th scope="col">Est. Total w/ Fixed &amp; Duty (&#8377;)</th>
+              <th scope="col">Effective Rate (&#8377;/kWh)</th>
+              <th scope="col">Power Factor</th>
+              <th scope="col">Source</th>
+            </tr>
+          </thead>
+          <tbody id="breakdown-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container site-footer">
+    <p>Data sourced from JPDCL Smart Meter Portal (<code>00:00 Hrs</code> cumulative readings). Amounts reflect Current Cycle Charges calibrated to JPDCL domestic bills (previous arrears, LPSC, and recharges are excluded).</p>
+  </footer>
+</body>
+</html>

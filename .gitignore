@@ -1,0 +1,11 @@
+# Local utility bills, receipts, and personal exports
+*.pdf
+
+# Node & environment
+node_modules/
+.env
+.env.*
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
