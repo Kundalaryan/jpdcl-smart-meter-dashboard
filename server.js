@@ -90,6 +90,34 @@ function serveStatic(res, reqPath) {
   });
 }
 
+async function handleUsage(req, res, fetcher = fetchJpdclReadings) {
+  let url;
+  try {
+    url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    sendText(res, 400, 'Bad Request');
+    return;
+  }
+
+  if (req.method !== 'GET') {
+    sendText(res, 405, 'Method Not Allowed');
+    return;
+  }
+
+  const code = (url.searchParams.get('consumercode') || DEFAULT_CONSUMER).trim();
+  if (!/^[a-zA-Z0-9_-]{4,32}$/.test(code)) {
+    sendJson(res, 400, { error: 'Invalid consumer code. Expected 4–32 alphanumeric characters.' });
+    return;
+  }
+
+  try {
+    const data = await fetcher(code);
+    sendJson(res, 200, data);
+  } catch (err) {
+    sendJson(res, 502, { error: err.message || 'Failed to fetch readings from JPDCL portal.' });
+  }
+}
+
 function createServer({ fetcher = fetchJpdclReadings } = {}) {
   return http.createServer(async (req, res) => {
     let url;
@@ -100,19 +128,8 @@ function createServer({ fetcher = fetchJpdclReadings } = {}) {
       return;
     }
 
-    if (req.method === 'GET' && url.pathname === '/api/usage') {
-      const code = (url.searchParams.get('consumercode') || DEFAULT_CONSUMER).trim();
-      if (!/^[a-zA-Z0-9_-]{4,32}$/.test(code)) {
-        sendJson(res, 400, { error: 'Invalid consumer code. Expected 4–32 alphanumeric characters.' });
-        return;
-      }
-
-      try {
-        const data = await fetcher(code);
-        sendJson(res, 200, data);
-      } catch (err) {
-        sendJson(res, 502, { error: err.message || 'Failed to fetch readings from JPDCL portal.' });
-      }
+    if (url.pathname === '/api/usage') {
+      await handleUsage(req, res, fetcher);
       return;
     }
 
@@ -132,4 +149,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, fetchJpdclReadings };
+module.exports = { createServer, fetchJpdclReadings, handleUsage };

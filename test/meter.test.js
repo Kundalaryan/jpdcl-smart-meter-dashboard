@@ -13,6 +13,7 @@ const {
   computePricedDays,
 } = require('../lib/meter');
 const { createServer } = require('../server');
+const apiUsage = require('../api/usage');
 
 const SAMPLE_HTML = `
 <div class="container">
@@ -258,4 +259,29 @@ test('HTTP server handles static assets, 404, 405, bad encoding, and upstream 50
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('Vercel api/usage handler rejects invalid methods and consumer codes', async () => {
+  const invoke = (method, url) =>
+    new Promise((resolve) => {
+      let status = 0;
+      const headers = {};
+      const res = {
+        writeHead(code, hdrs) {
+          status = code;
+          Object.assign(headers, hdrs);
+        },
+        end(body) {
+          resolve({ status, headers, body });
+        },
+      };
+      apiUsage({ method, url, headers: { host: 'example.vercel.app' } }, res);
+    });
+
+  const post = await invoke('POST', '/api/usage?consumercode=1234567890123');
+  assert.equal(post.status, 405);
+
+  const bad = await invoke('GET', '/api/usage?consumercode=bad!');
+  assert.equal(bad.status, 400);
+  assert.match(bad.body, /Invalid consumer code/);
 });
